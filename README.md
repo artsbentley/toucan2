@@ -2,6 +2,21 @@
 
 This firmware targets the **36-key** [Toucan2](https://beekeeb.com/introducing-toucan2/): three rows of five finger keys and three thumb keys per half. Download the `firmware` artifact from [Build ZMK firmware](https://github.com/artsbentley/toucan2/actions/workflows/build.yml) and flash `toucan2_36_left.uf2` to the left half and `toucan2_36_right.uf2` to the right.
 
+## Hands-free flashing (macOS)
+
+Connect **only the half you want to flash** by USB, in normal keyboard mode. Both halves use the same controller; the bootloader cannot tell left from right.
+
+| USB-connected half | Latest main build | Latest local download | When the command prints **Ready** |
+| --- | --- | --- | --- |
+| Left | `just flash-left` | `just flash-left local` | Hold Space and tap the left outer thumb. |
+| Right | `just flash-right` | `just flash-right local` | Hold Space and tap the right outer thumb. |
+
+The default command downloads the firmware artifact from the latest `main` build (waiting if needed). It requires `python3`, `just`, and an authenticated `gh`. The `local` option skips GitHub and uses the most recently modified UF2 for the selected half under `~/Downloads/firmware*/`.
+
+Once ready, the command watches `/Volumes` for a XIAO nRF52840 bootloader, copies the selected half’s firmware once, and exits. No further typing or dragging is needed; the controller reboots itself.
+
+Ctrl-C cancels the wait. The command refuses to arm with a matching bootloader already mounted or to copy when multiple matches are present. It never flashes the settings-reset image. Local config edits must be built before a downloaded UF2 can include them.
+
 # Customizations
 
 - **Keymap**: [config/toucan.keymap](config/toucan.keymap)
