@@ -44,7 +44,7 @@ Edit [config/toucan.keymap](config/toucan.keymap) for bindings. [config/toucan_3
 
 ### If the keyboard stays on MOU
 
-The left half owns the layer state. Lifting your finger clears MOU even if you started scrolling on NAV/SYM during the touch. If the release never arrives, regular keyboard idle (about 30 seconds without input) or deep sleep clears MOU. You can also press **R + S together on the left** to clear it immediately. Lift and touch again to start a fresh mouse session.
+The left half owns the layer state. Lifting your finger clears MOU even if you started scrolling on NAV/SYM during the touch. If the release never arrives, regular keyboard idle (5 minutes without input) or deep sleep clears MOU. You can also press **R + S together on the left** to clear it immediately. Lift and touch again to start a fresh mouse session.
 
 If the cursor **and** right-hand letters stop working until reset, clearing a layer cannot revive the right half. The [patched TPS43 driver](drivers/azoteq_tps43/README.md) keeps the trackpad's Bluetooth traffic from blocking the worker used for key scanning. Flash **both** normal UF2s from the same build: the driver fix is on the right, layer recovery is on the left. Do not flash `settings_reset` for this.
 
