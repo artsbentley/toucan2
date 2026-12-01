@@ -95,7 +95,7 @@ static void battery_status_update_cb(struct battery_status_state state) {
 }
 
 static struct battery_status_state battery_status_get_state(const zmk_event_t *eh) {
-    const struct zmk_battery_state_changed *ev = eh ? as_zmk_battery_state_changed(eh) : NULL;
+    const struct zmk_battery_state_changed *ev = as_zmk_battery_state_changed(eh);
 
     return (struct battery_status_state){
         .level = (ev != NULL) ? ev->state_of_charge : zmk_battery_state_of_charge(),
@@ -120,7 +120,10 @@ static void set_battery_peripheral_status(struct zmk_widget_screen *widget,
     widget->state.charging_p = state.usb_present;
 #endif /* IS_ENABLED(CONFIG_USB_DEVICE_STACK) */
 
-    widget->state.battery_p = state.level;
+    uint8_t level;
+    zmk_split_central_get_peripheral_battery_level(0, &level);
+
+    widget->state.battery_p = level;
     draw_top(widget->obj, widget->cbuf, &widget->state);
 }
 
@@ -131,11 +134,11 @@ static void battery_peripheral_status_update_cb(struct battery_peripheral_status
 }
 
 static struct battery_peripheral_status_state battery_peripheral_status_get_state(const zmk_event_t *eh) {
-    // Widget initialization has no event; read the latest level for our right half.
-    uint8_t level = 0;
-    zmk_split_central_get_peripheral_battery_level(0, &level);
+    const struct zmk_peripheral_battery_state_changed *ev = as_zmk_peripheral_battery_state_changed(eh);
+
+
     return (struct battery_peripheral_status_state){
-        .level = level,
+        .level = ev->state_of_charge,
 #if IS_ENABLED(CONFIG_USB_DEVICE_STACK)
         .usb_present = zmk_usb_is_powered(),
 #endif /* IS_ENABLED(CONFIG_USB_DEVICE_STACK) */
@@ -223,52 +226,33 @@ static void force_redraw_all_widgets(void) {
     }
 }
 
-static lv_timer_t *sleep_animation_timer;
-
-static void sleep_animation_tick(lv_timer_t *timer) {
-    (void)timer;
-    if (is_sleep_screen_active()) {
-        advance_sleep_frame();
-        force_redraw_all_widgets();
+static int display_activity_event_handler(const zmk_event_t *eh) {
+    struct zmk_activity_state_changed *ev = as_zmk_activity_state_changed(eh);
+    if (ev == NULL) {
+        return -ENOTSUP;
     }
-}
 
-// This callback and sleep_animation_tick both run on ZMK's display queue.
-static void display_activity_update_cb(enum zmk_activity_state state) {
-    switch (state) {
+    switch (ev->state) {
     case ZMK_ACTIVITY_ACTIVE:
-        if (!is_sleep_screen_active()) {
-            break;
-        }
         set_sleep_screen_active(false);
-        if (sleep_animation_timer) {
-            lv_timer_pause(sleep_animation_timer);
-        }
-        force_redraw_all_widgets();
-        break;
-    case ZMK_ACTIVITY_IDLE:
-        set_sleep_screen_active(true);
-        force_redraw_all_widgets();
-        if (sleep_animation_timer) {
-            lv_timer_reset(sleep_animation_timer);
-            lv_timer_resume(sleep_animation_timer);
-        }
+        // No need to force a redraw, it will happen automatically if really coming back from sleep (ACTIVE also comes after IDLE)
+        //force_redraw_all_widgets();
         break;
     case ZMK_ACTIVITY_SLEEP:
-        if (sleep_animation_timer) {
-            lv_timer_pause(sleep_animation_timer);
-        }
-        // The memory LCD retains the last idle frame. Don't force a flush during poweroff.
+        set_sleep_screen_active(true);
+        force_redraw_all_widgets();
+        // Force LVGL to process pending updates and flush to display hardware
+        // before the CPU enters deep sleep
+        lv_task_handler();
+        lv_refr_now(NULL);
         break;
+    default:
+        break; // ignore other states (like IDLE)
     }
+    return 0;
 }
 
-static enum zmk_activity_state display_activity_get_state(const zmk_event_t *eh) {
-    return eh ? as_zmk_activity_state_changed(eh)->state : zmk_activity_get_state();
-}
-
-ZMK_DISPLAY_WIDGET_LISTENER(nice_view_gem_display, enum zmk_activity_state,
-                            display_activity_update_cb, display_activity_get_state);
+ZMK_LISTENER(nice_view_gem_display, display_activity_event_handler);
 ZMK_SUBSCRIPTION(nice_view_gem_display, zmk_activity_state_changed);
 
 #if defined(CONFIG_TOUCAN_STATUS_SCREEN) && CONFIG_TOUCAN_STATUS_SCREEN == 2
@@ -288,7 +272,7 @@ static void chart_status_update_cb(struct chart_status_state state) {
 }
 
 static struct chart_status_state chart_status_get_state(const zmk_event_t *eh) {
-    const struct zmk_wpm_state_changed *ev = eh ? as_zmk_wpm_state_changed(eh) : NULL;
+    const struct zmk_wpm_state_changed *ev = as_zmk_wpm_state_changed(eh);
     return (struct chart_status_state){
         .wpm = (ev != NULL) ? ev->state : zmk_wpm_get_state(),
     };
@@ -312,14 +296,6 @@ int zmk_widget_screen_init(struct zmk_widget_screen *widget, lv_obj_t *parent) {
     lv_canvas_set_buffer(top, widget->cbuf, SCREEN_WIDTH, SCREEN_HEIGHT, LV_IMG_CF_TRUE_COLOR);
 
     sys_slist_append(&widgets, &widget->node);
-    if (!sleep_animation_timer) {
-        // Low refresh rate keeps the idle animation gentle and limits display work.
-        sleep_animation_timer = lv_timer_create(sleep_animation_tick, 800, NULL);
-        if (sleep_animation_timer) {
-            lv_timer_pause(sleep_animation_timer);
-        }
-    }
-    nice_view_gem_display_init();
     widget_battery_status_init();
     widget_battery_peripheral_status_init();
     widget_layer_status_init();
