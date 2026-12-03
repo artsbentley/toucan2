@@ -116,6 +116,18 @@
             bindings = <&kp LA(BACKSPACE)>;
             layers = <L_BASE>;
         };
+        combo_left_cmd_shift {
+            key-positions = <20 21>; // Z + X
+            timeout-ms = <50>;
+            bindings = <&kp LG(LSHFT)>;
+            layers = <L_BASE>;
+        };
+        combo_right_cmd_shift {
+            key-positions = <28 29>; // . + -
+            timeout-ms = <50>;
+            bindings = <&kp LG(LSHFT)>;
+            layers = <L_BASE>;
+        };
         combo_control {
             key-positions = <31 34>; // SYM thumb + Enter thumb
             bindings = <&kp LEFT_CONTROL>;
